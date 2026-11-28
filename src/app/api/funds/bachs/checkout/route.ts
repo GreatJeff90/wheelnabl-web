@@ -34,27 +34,25 @@ export async function POST(req: Request) {
     }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
-    const isSandbox =
-      apiKey.startsWith('sk_test_') ||
-      apiKey.startsWith('sk_sandbox_') ||
-      apiKey.includes('sandbox');
+    // Forced LIVE mode if key starts with sk_live
+    const isLive = apiKey.startsWith('sk_live_');
+    const host = isLive
+      ? 'https://api.bachs.io'
+      : 'https://sandbox-api.bachs.io';
 
-    const host = isSandbox
-      ? 'https://sandbox-api.bachs.io'
-      : 'https://api.bachs.io';
+    // Log the mode for server debugging (won't show to user)
+    console.log(`[Bachs API] Mode: ${isLive ? 'LIVE' : 'SANDBOX'} | Host: ${host}`);
 
     const customerEmail = email || 'resident@gulfestate.ng';
 
     // Bachs Standard Hosted Checkout payload
-    // According to error: Provide exactly one pricing source: 'pricing'
     const payload = {
       customer: {
         email: customerEmail,
         name: 'Wheelnabl Resident',
       },
-      // Using 'pricing' object as required by the error message
       pricing: {
-        amount: String(Number(amount) * 100), // Bachs now requires amount as a STRING
+        amount: String(Math.round(Number(amount))), // Ensure it's a whole number string
         currency: 'NGN',
       },
       settlement: 'NGN',

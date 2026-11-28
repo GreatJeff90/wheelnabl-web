@@ -237,7 +237,7 @@ export default function DashboardPage() {
       const res = await fetch('/api/funds/bachs/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: finalAmount * 537.5, email: profile?.email, userId: profile?.id }),
+        body: JSON.stringify({ amount: finalAmount, email: profile?.email, userId: profile?.id }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gateway error');
