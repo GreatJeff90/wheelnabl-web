@@ -196,16 +196,25 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        {/* ── Profile Details Card ──────────────────────── */}
+          {/* ── Profile Details Card ──────────────────────── */}
         <div className="bg-white rounded-[2rem] p-7 md:p-8 shadow-sm border border-slate-200/60 relative">
-          <button
-            type="button"
-            onClick={handleOpenEdit}
-            aria-label="Edit Profile"
-            className="absolute top-7 right-7 w-9 h-9 rounded-full bg-slate-50 border border-slate-200/80 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-          >
-            <Edit3 className="w-4 h-4" />
-          </button>
+          <div className="absolute top-7 right-7 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => alert('Withdrawal requested. Bank transfer will be processed within 24 hours.')}
+              className="px-4 py-2 rounded-full bg-slate-50 border border-slate-200/80 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+            >
+              Withdraw Balance
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenEdit}
+              aria-label="Edit Profile"
+              className="w-9 h-9 rounded-full bg-slate-50 border border-slate-200/80 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+            >
+              <Edit3 className="w-4 h-4" />
+            </button>
+          </div>
 
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
             <div className="relative shrink-0">
