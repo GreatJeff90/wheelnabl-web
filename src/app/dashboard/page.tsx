@@ -227,17 +227,24 @@ export default function DashboardPage() {
   };
 
   const handleInitiateAddFunds = async () => {
-    const finalAmount = customFundAmount ? Number(customFundAmount) : fundAmount;
-    if (!finalAmount || finalAmount < 0.1) {
+    const finalAmountInHp = customFundAmount ? Number(customFundAmount) : fundAmount;
+    if (!finalAmountInHp || finalAmountInHp < 0.1) {
       setFundingError('Minimum top-up is 0.1 hp');
       return;
     }
+
+    const amountInNaira = Math.round(finalAmountInHp * 537.5);
+    if (amountInNaira < 100) {
+      setFundingError('Minimum top-up is ₦100');
+      return;
+    }
+
     setIsProcessingFunding(true);
     try {
       const res = await fetch('/api/funds/bachs/checkout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: finalAmount, email: profile?.email, userId: profile?.id }),
+        body: JSON.stringify({ amount: amountInNaira, email: profile?.email, userId: profile?.id }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gateway error');
