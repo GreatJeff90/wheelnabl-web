@@ -46,13 +46,17 @@ export async function POST(req: Request) {
     const customerEmail = email || 'resident@gulfestate.ng';
 
     // Bachs Standard Hosted Checkout payload
+    // According to error: Provide exactly one pricing source: 'pricing'
     const payload = {
       customer: {
         email: customerEmail,
-        name: 'Wheelnabl Resident', // Added name as many gateways require this
+        name: 'Wheelnabl Resident',
       },
-      amount: Number(amount) * 100, // Common requirement: amount in subunits (e.g. 1000 * 100 = 100,000)
-      currency: 'NGN',
+      // Using 'pricing' object as required by the error message
+      pricing: {
+        amount: Number(amount) * 100,
+        currency: 'NGN',
+      },
       settlement: 'NGN',
       title: 'Wheelnabl Transit Wallet Top-Up',
       description: 'Gulf Estate EV transit credits',
