@@ -54,7 +54,7 @@ export async function POST(req: Request) {
       },
       // Using 'pricing' object as required by the error message
       pricing: {
-        amount: Number(amount) * 100,
+        amount: String(Number(amount) * 100), // Bachs now requires amount as a STRING
         currency: 'NGN',
       },
       settlement: 'NGN',
