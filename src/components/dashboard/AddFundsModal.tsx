@@ -50,7 +50,7 @@ export default function AddFundsModal({
       const data = await res.json();
 
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to create payment session');
+        throw new Error(data.error || data.message || `Failed (${res.status})`);
       }
 
       // Redirect resident to Bachs secure hosted checkout

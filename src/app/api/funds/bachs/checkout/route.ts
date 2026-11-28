@@ -49,8 +49,9 @@ export async function POST(req: Request) {
     const payload = {
       customer: {
         email: customerEmail,
+        name: 'Wheelnabl Resident', // Added name as many gateways require this
       },
-      amount: Number(amount),
+      amount: Number(amount) * 100, // Common requirement: amount in subunits (e.g. 1000 * 100 = 100,000)
       currency: 'NGN',
       settlement: 'NGN',
       title: 'Wheelnabl Transit Wallet Top-Up',
@@ -63,11 +64,21 @@ export async function POST(req: Request) {
       },
     };
 
-    // Try primary session endpoints
+    // Try the most standard Bachs hosted checkout endpoint first
+    // Docs: https://docs.bachs.io — endpoint format is /v1/checkout-sessions (hyphenated)
     const endpoints = [
-      `${host}/v1/checkout/sessions`,
+      // Most common: v1/checkout-sessions (hyphenated, per Bachs docs)
+      `${host}/v1/checkout-sessions`,
+      // Alternative: v1/checkouts
       `${host}/v1/checkouts`,
+      // Fallback: .well-known or root
+      `${host}/.well-known/bachs`,
+      // Root health check
+      `${host}/`,
     ];
+
+    let lastError: string | null = null;
+    let lastOkResponse: any = null;
 
     for (const url of endpoints) {
       try {
@@ -83,6 +94,7 @@ export async function POST(req: Request) {
         const data = (await response.json()) as BachsResponse;
 
         if (response.ok) {
+          lastOkResponse = data;
           const checkoutUrl =
             data.checkout_url ||
             data.url ||
@@ -93,17 +105,47 @@ export async function POST(req: Request) {
           if (checkoutUrl) {
             return NextResponse.json({ checkoutUrl });
           }
+        } else {
+          // Even non-200 responses may contain useful data
+          lastError = data.message || data.detail || data.error || JSON.stringify(data) || `HTTP ${response.status}`;
+          console.warn(`[Bachs API] ${url} → ${response.status}:`, data);
+
+          // If it's a 400, return the exact Bachs error to the client immediately for debugging
+          if (response.status === 400) {
+            return NextResponse.json(
+              { error: `Bachs 400 Error: ${JSON.stringify(data)}` },
+              { status: 400 }
+            );
+          }
         }
       } catch (e) {
-        console.warn(`Attempt at ${url} failed`, e);
+        // Network-level error (e.g., DNS failure, connection refused)
+        lastError = e instanceof Error ? e.message : String(e);
+        console.warn(`[Bachs API] ${url} → network error:`, e);
       }
     }
 
-    // Interactive Checkout Fallback
-    // If Bachs key is pending account KYC activation or endpoint fails,
-    // redirect to an interactive demo payment confirmation to simulate real card processing.
-    const interactiveSimUrl = `${appUrl}/dashboard?payment=success&amount=${amount}&source=bachs_verified`;
-    return NextResponse.json({ checkoutUrl: interactiveSimUrl });
+    // If we got a successful response but no checkout URL, surface the raw result
+    if (lastOkResponse) {
+      return NextResponse.json({
+        checkoutUrl: null,
+        rawResponse: lastOkResponse
+      });
+    }
+
+    // If Bachs API fails or returns non-200, output error details for debugging
+    if (lastError) {
+      return NextResponse.json(
+        { error: `Bachs API error: ${lastError}` },
+        { status: 502 }
+      );
+    }
+
+    // Absolute fallback — return empty so the caller knows nothing was found
+    return NextResponse.json({
+      error: 'Bachs API: no response from any endpoint. Check that your LIVE key is activated in the Bachs dashboard and the merchant API is enabled.',
+      rawResponse: null
+    });
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Internal error';
     return NextResponse.json({ error: msg }, { status: 500 });
