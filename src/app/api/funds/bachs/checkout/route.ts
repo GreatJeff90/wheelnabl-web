@@ -66,21 +66,13 @@ export async function POST(req: Request) {
       },
     };
 
-    // Try the most standard Bachs hosted checkout endpoint first
-    // Docs: https://docs.bachs.io — endpoint format is /v1/checkout-sessions (hyphenated)
+    // Try the confirmed endpoints from Bachs docs
     const endpoints = [
-      // Most common: v1/checkout-sessions (hyphenated, per Bachs docs)
-      `${host}/v1/checkout-sessions`,
-      // Alternative: v1/checkouts
-      `${host}/v1/checkouts`,
-      // Fallback: .well-known or root
-      `${host}/.well-known/bachs`,
-      // Root health check
-      `${host}/`,
+      `${host}/v1/checkout-sessions`, // Hyphenated (per your docs)
+      `${host}/v1/checkout/sessions`, // Slashed (worked in sandbox)
     ];
 
-    let lastError: string | null = null;
-    let lastOkResponse: any = null;
+    let lastError: any = null;
 
     for (const url of endpoints) {
       try {
@@ -93,10 +85,15 @@ export async function POST(req: Request) {
           body: JSON.stringify(payload),
         });
 
-        const data = (await response.json()) as BachsResponse;
+        // Some error responses might not be JSON
+        let data: any;
+        try {
+          data = await response.json();
+        } catch (e) {
+          data = { message: 'Non-JSON response from Bachs' };
+        }
 
         if (response.ok) {
-          lastOkResponse = data;
           const checkoutUrl =
             data.checkout_url ||
             data.url ||
@@ -107,41 +104,28 @@ export async function POST(req: Request) {
           if (checkoutUrl) {
             return NextResponse.json({ checkoutUrl });
           }
-        } else {
-          // Even non-200 responses may contain useful data
-          lastError = data.message || data.detail || data.error || JSON.stringify(data) || `HTTP ${response.status}`;
-          console.warn(`[Bachs API] ${url} → ${response.status}:`, data);
-
-          // If it's a 400, return the exact Bachs error to the client immediately for debugging
-          if (response.status === 400) {
-            return NextResponse.json(
-              { error: `Bachs 400 Error: ${JSON.stringify(data)}` },
-              { status: 400 }
-            );
-          }
         }
+
+        // If it's a specific API error (400, 401, 403, 422), return it immediately
+        // don't continue the loop and overwrite with a 405 "Method Not Allowed"
+        if (response.status !== 404 && response.status !== 405) {
+          return NextResponse.json(
+            { error: `Bachs API Error (${response.status}): ${JSON.stringify(data)}` },
+            { status: response.status }
+          );
+        }
+
+        lastError = data.message || data.detail || data.error || `HTTP ${response.status}`;
       } catch (e) {
-        // Network-level error (e.g., DNS failure, connection refused)
-        lastError = e instanceof Error ? e.message : String(e);
-        console.warn(`[Bachs API] ${url} → network error:`, e);
+        console.warn(`Attempt at ${url} failed`, e);
       }
     }
 
-    // If we got a successful response but no checkout URL, surface the raw result
-    if (lastOkResponse) {
-      return NextResponse.json({
-        checkoutUrl: null,
-        rawResponse: lastOkResponse
-      });
-    }
-
-    // If Bachs API fails or returns non-200, output error details for debugging
-    if (lastError) {
-      return NextResponse.json(
-        { error: `Bachs API error: ${lastError}` },
-        { status: 502 }
-      );
-    }
+    // If we get here, all endpoints failed (likely 404s or 405s)
+    return NextResponse.json(
+      { error: `Bachs API Error: ${lastError || 'Endpoint not found or method not allowed'}` },
+      { status: 502 }
+    );
 
     // Absolute fallback — return empty so the caller knows nothing was found
     return NextResponse.json({
