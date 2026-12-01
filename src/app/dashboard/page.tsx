@@ -109,6 +109,60 @@ export default function DashboardPage() {
     };
   }, []);
 
+  // ——————————————————————————————————————————————————————————
+  // 1️⃣ Handle Bachs Payment Success Redirect
+  // When Bachs redirects back, the URL will look like:
+  //   http://localhost:3000/dashboard?payment=success&amount=537.5
+  // We detect this and credit the wallet automatically.
+  // ——————————————————————————————————————————————————————————
+  useEffect(() => {
+    async function handleBachsPaymentSuccess() {
+      const urlParams = new URLSearchParams(window.location.search);
+      const paymentStatus = urlParams.get('payment');
+
+      if (paymentStatus !== 'success') return; // Not a Bachs redirect
+
+      const amountHp = urlParams.get('amount');
+      if (!amountHp) {
+        console.warn('Bachs success redirect: no amount parameter found.');
+        return;
+      }
+
+      const amountNum = parseFloat(amountHp);
+      if (isNaN(amountNum)) return;
+
+      try {
+        // Credit the wallet by the hp amount directly
+        const newBalance = (profile?.wallet_balance ?? 0) + amountNum;
+        const { error } = await supabase
+          .from('profiles')
+          .update({ wallet_balance: newBalance })
+          .eq('id', profile?.id);
+
+        if (error) throw error;
+
+        // Refresh profile data so UI updates immediately
+        const { data: updatedProfile } = await supabase
+          .from('profiles')
+          .select('wallet_balance')
+          .eq('id', profile?.id)
+          .single();
+
+        if (updatedProfile) {
+          setProfile((prev) => (prev ? { ...prev, wallet_balance: updatedProfile.wallet_balance } : null));
+        }
+
+        // Remove the success params from URL so it doesn't loop on refresh
+        const newUrl = `${window.location.origin}/dashboard`;
+        window.history.pushState({}, document.title, newUrl);
+      } catch (err: any) {
+        console.error('Failed to credit Bachs payment:', err);
+      }
+    }
+
+    handleBachsPaymentSuccess();
+  }, [profile?.id]);
+
   useEffect(() => {
     async function loadUserData() {
       try {
